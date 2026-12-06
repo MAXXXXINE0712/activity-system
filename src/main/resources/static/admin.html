@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>活动管理</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header>
+    <strong>活动管理</strong>
+    <div><span id="who"></span> <a href="/" id="logout">退出</a></div>
+  </header>
+  <main>
+    <section class="card">
+      <h2>筛选</h2>
+      <form id="filter" class="row">
+        <div><label>类型</label><select name="type"><option value="">全部</option><option>讲座</option><option>宣讲会</option><option>就业指导</option><option>专题研讨</option><option>技能实训</option><option>学科竞赛</option></select></div>
+        <div><label>状态</label><select name="status"><option value="">全部</option><option>未发布</option><option>报名中</option><option>已截止</option><option>已结束</option></select></div>
+        <div><label>开始时间从</label><input name="from" type="datetime-local"></div>
+        <div><label>到</label><input name="to" type="datetime-local"></div>
+        <div><button type="submit">查询</button></div>
+      </form>
+    </section>
+    <section class="card">
+      <div class="row"><h2>活动列表</h2><button type="button" id="create">新建活动</button></div>
+      <div id="message"></div>
+      <table class="table"><thead><tr><th>名称</th><th>类型</th><th>状态</th><th>发布时间</th><th>人数</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table>
+    </section>
+    <section class="card" id="editor" hidden>
+      <h2 id="editorTitle">新建活动</h2>
+      <form id="activityForm">
+        <input type="hidden" name="id">
+        <label>名称</label><input name="title" required>
+        <label>类型</label><select name="type"><option>讲座</option><option>宣讲会</option><option>就业指导</option><option>专题研讨</option><option>技能实训</option><option>学科竞赛</option></select>
+        <label>简介</label><textarea name="description"></textarea>
+        <label>地点</label><input name="location" required>
+        <div class="row">
+          <div><label>开始时间</label><input name="startTime" type="datetime-local" required></div>
+          <div><label>结束时间</label><input name="endTime" type="datetime-local" required></div>
+        </div>
+        <div class="row">
+          <div><label>报名截止</label><input name="signupDeadline" type="datetime-local" required></div>
+          <div><label>人数上限</label><input name="capacity" type="number" min="1" required></div>
+        </div>
+        <label>直播链接</label><input name="liveUrl">
+        <label>活动附件 PDF</label>
+        <input name="attachmentFile" type="file" accept="application/pdf,.pdf">
+        <p id="currentAttachment"></p>
+        <p><button type="submit">保存</button> <button type="button" class="secondary" id="cancel">取消</button></p>
+      </form>
+    </section>
+    <section class="card" id="detail" hidden>
+      <h2 id="detailTitle"></h2>
+      <p><a id="posterLink" target="_blank">打开宣传海报</a></p>
+      <div class="row">
+        <div><h3>现场签到码</h3><div id="qr" class="qr"></div><p id="countdown"></p></div>
+        <div><h3>报名名单</h3><ul id="registrations"></ul><h3>签到名单</h3><ul id="checkins"></ul></div>
+      </div>
+    </section>
+  </main>
+  <script src="/js/api.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    if (!sessionStorage.getItem("adminName")) location.href = "/";
+    document.getElementById("who").textContent = sessionStorage.getItem("adminName");
+    document.getElementById("logout").addEventListener("click", () => sessionStorage.removeItem("adminName"));
+    const rows = document.getElementById("rows");
+    const message = document.getElementById("message");
+    const editor = document.getElementById("editor");
+    const form = document.getElementById("activityForm");
+    let timer = null;
+    function payload() {
+      const data = new FormData(form);
+      return {
+        title: data.get("title"), type: data.get("type"), description: data.get("description"),
+        location: data.get("location"), startTime: withSeconds(data.get("startTime")),
+        endTime: withSeconds(data.get("endTime")), signupDeadline: withSeconds(data.get("signupDeadline")),
+        capacity: Number(data.get("capacity")), liveUrl: data.get("liveUrl") || null,
+
+      };
+    }
+    async function load() {
+      const data = new FormData(document.getElementById("filter"));
+      const params = new URLSearchParams();
+      ["type", "status", "from", "to"].forEach((key) => {
+        const value = data.get(key);
+        if (value) params.set(key, key === "from" || key === "to" ? withSeconds(value) : value);
+      });
+      const result = await requestJson("/api/activities?" + params.toString());
+      rows.innerHTML = "";
+      result.data.forEach((activity) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td></td><td></td><td><span class='badge'></span></td><td></td><td></td><td></td>";
+        tr.children[0].textContent = activity.title;
+        tr.children[1].textContent = activity.type;
+        tr.children[2].firstChild.textContent = activity.displayStatus;
+        tr.children[3].textContent = formatTime(activity.publishedAt);
+        tr.children[4].textContent = activity.signupCount + "/" + activity.capacity;
+        const actions = document.createElement("div");
+        actions.className = "row";
+        const buttons = [["编辑", () => edit(activity)], ["海报和签到", () => openDetail(activity)]];
+        if (activity.status !== 1) buttons.unshift(["发布", () => publish(activity.id)]);
+        buttons.forEach(([text, action]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = text;
+          button.onclick = action;
+          actions.appendChild(button);
+        });
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "warn";
+        remove.textContent = "删除";
+        remove.onclick = () => removeActivity(activity.id);
+        actions.appendChild(remove);
+        tr.children[5].appendChild(actions);
+        rows.appendChild(tr);
+      });
+    }
+    function edit(activity) {
+      editor.hidden = false;
+      document.getElementById("editorTitle").textContent = activity ? "编辑活动" : "新建活动";
+      form.elements.id.value = activity ? activity.id : "";
+      form.title.value = activity ? activity.title : "";
+      form.type.value = activity ? activity.type : "讲座";
+      form.description.value = activity ? (activity.description || "") : "";
+      form.location.value = activity ? activity.location : "";
+      form.startTime.value = activity ? toDateTimeInput(activity.startTime) : "";
+      form.endTime.value = activity ? toDateTimeInput(activity.endTime) : "";
+      form.signupDeadline.value = activity ? toDateTimeInput(activity.signupDeadline) : "";
+      form.capacity.value = activity ? activity.capacity : 50;
+      form.liveUrl.value = activity ? (activity.liveUrl || "") : "";
+      form.attachmentFile.value = "";
+      const currentAttachment = document.getElementById("currentAttachment");
+      currentAttachment.replaceChildren();
+      if (activity && activity.attachmentUrl) {
+        const attachmentLink = document.createElement("a");
+        attachmentLink.href = activity.attachmentUrl;
+        attachmentLink.target = "_blank";
+        attachmentLink.textContent = "此活动已有自己的附件，点击查看";
+        currentAttachment.appendChild(attachmentLink);
+      } else {
+        currentAttachment.textContent = "此活动还没有附件";
+      }
+    }
+    async function publish(id) {
+      try { await requestJson("/api/activities/" + id + "/publish", { method: "POST" }); showMessage(message, "发布成功", false); load(); }
+      catch (error) { showMessage(message, error.message, true); }
+    }
+    async function removeActivity(id) {
+      if (!confirm("确定删除这个活动吗？已有报名时数据库会拒绝删除。")) return;
+      try { await requestJson("/api/activities/" + id, { method: "DELETE" }); showMessage(message, "删除成功", false); load(); }
+      catch (error) { showMessage(message, error.message, true); }
+    }
+    async function openDetail(activity) {
+      document.getElementById("detail").hidden = false;
+      document.getElementById("detailTitle").textContent = activity.title;
+      document.getElementById("posterLink").href = "/poster.html?id=" + activity.id;
+      const registrations = await requestJson("/api/activities/" + activity.id + "/registrations");
+      const checkins = await requestJson("/api/activities/" + activity.id + "/checkins");
+      fillList(document.getElementById("registrations"), registrations.data.map((item) => item.name + " · " + item.phone + " · " + item.college));
+      fillList(document.getElementById("checkins"), checkins.data.map((item) => item.phone + " · " + formatTime(item.checkinTime)));
+      if (timer) clearInterval(timer);
+      const refresh = async () => {
+        const tokenResult = await requestJson("/api/activities/" + activity.id + "/checkin-token");
+        const url = location.origin + "/checkin.html?id=" + activity.id + "&token=" + tokenResult.data.token;
+        drawQr(document.getElementById("qr"), url);
+        document.getElementById("countdown").textContent = "二维码每 30 秒自动刷新";
+      };
+      refresh();
+      timer = setInterval(refresh, 30000);
+    }
+    function fillList(element, items) {
+      element.innerHTML = "";
+      if (!items.length) { const li = document.createElement("li"); li.textContent = "暂无记录"; element.appendChild(li); return; }
+      items.forEach((text) => { const li = document.createElement("li"); li.textContent = text; element.appendChild(li); });
+    }
+    document.getElementById("filter").addEventListener("submit", (event) => { event.preventDefault(); load().catch((error) => showMessage(message, error.message, true)); });
+    document.getElementById("create").onclick = () => edit(null);
+    document.getElementById("cancel").onclick = () => { editor.hidden = true; };
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const id = form.elements.id.value;
+      try {
+        const result = await requestJson(id ? "/api/activities/" + id : "/api/activities", {
+          method: id ? "PUT" : "POST",
+          body: JSON.stringify(payload())
+        });
+        const savedId = id || result.data.id;
+        const file = form.attachmentFile.files[0];
+        if (file) {
+          const body = new FormData();
+          body.append("file", file);
+          const response = await fetch("/api/activities/" + savedId + "/attachment", { method: "POST", body });
+          const bodyResult = await response.json();
+          if (!response.ok) {
+            throw new Error(bodyResult.msg || "附件上传失败");
+          }
+        }
+        showMessage(message, "保存成功", false);
+        editor.hidden = true;
+        load();
+      } catch (error) { showMessage(message, error.message, true); }
+    });
+    load().catch((error) => showMessage(message, error.message, true));
+  </script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>活动海报</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header><strong>活动海报</strong><a href="/">返回首页</a></header>
+  <main>
+    <section class="card" id="poster"></section>
+    <section class="card">
+      <h2>报名二维码</h2>
+      <p>报名截止前扫码进入报名页。超过截止时间后，页面仍能打开，但提交会提示报名已截止。</p>
+      <div id="qr" class="qr"></div>
+      <p><a id="signupLink" href="#">打开报名页</a></p>
+    </section>
+  </main>
+  <script src="/js/api.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    const id = queryValue("id");
+    const box = document.getElementById("poster");
+    requestJson("/api/activities/" + id + "/poster").then((result) => {
+      const activity = result.data.activity;
+      const link = location.origin + "/signup.html?id=" + id;
+      document.getElementById("signupLink").href = link;
+      box.innerHTML = "<h1></h1><p class='line'></p><p class='line'></p><p class='line'></p><p class='desc'></p><p class='extra'></p>";
+      box.querySelector("h1").textContent = activity.title;
+      const lines = box.querySelectorAll(".line");
+      lines[0].textContent = "时间：" + formatTime(activity.startTime) + " 至 " + formatTime(activity.endTime);
+      lines[1].textContent = "地点：" + activity.location;
+      lines[2].textContent = "状态：" + activity.displayStatus;
+      box.querySelector(".desc").textContent = activity.description || "";
+      const extra = [];
+      extra.push("报名截止：" + formatTime(activity.signupDeadline));
+      extra.push("人数上限：" + activity.capacity + "，已报名 " + activity.signupCount);
+      if (activity.liveUrl) extra.push("直播：" + activity.liveUrl);
+      box.querySelector(".extra").textContent = extra.join("\n");
+      box.querySelector(".extra").style.whiteSpace = "pre-line";
+      if (activity.attachmentUrl) {
+        const fileLink = document.createElement("a");
+        fileLink.href = activity.attachmentUrl;
+        fileLink.className = "btn secondary";
+        fileLink.textContent = "下载活动附件";
+        fileLink.target = "_blank";
+        box.appendChild(fileLink);
+      }
+      document.getElementById("qr").style.margin = "0 auto";
+      drawQr(document.getElementById("qr"), link);
+    });
+  </script>
+</body>
+</html>

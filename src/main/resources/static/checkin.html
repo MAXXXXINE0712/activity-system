@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>活动签到</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header><strong>活动签到</strong><a href="/">返回首页</a></header>
+  <main>
+    <section class="card">
+      <h1 id="title">签到</h1>
+      <p>请输入报名时使用的手机号。签到码每 30 秒更换一次，刚过期的上一枚码仍然有效。</p>
+      <div id="message"></div>
+      <form id="form">
+        <label>手机号</label>
+        <input name="phone" required>
+        <p><button type="submit">签到</button></p>
+      </form>
+    </section>
+  </main>
+  <script src="/js/api.js"></script>
+  <script>
+    const id = queryValue("id");
+    let token = queryValue("token");
+    const message = document.getElementById("message");
+    requestJson("/api/activities/" + id).then((result) => {
+      document.getElementById("title").textContent = result.data.title;
+    }).catch((error) => showMessage(message, error.message, true));
+    document.getElementById("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!token) {
+        const current = await requestJson("/api/activities/" + id + "/checkin-token");
+        token = current.data.token;
+      }
+      try {
+        await requestJson("/api/activities/" + id + "/checkins", {
+          method: "POST",
+          body: JSON.stringify({ phone: new FormData(event.target).get("phone"), token: token })
+        });
+        showMessage(message, "签到成功", false);
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>学生活动管理系统</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <main class="login card">
+    <h1>学生活动管理系统</h1>
+    <p>管理员登录后可以发布活动、查看报名和出示签到码。参与者不需要注册，打开活动海报即可报名和签到。</p>
+    <div id="message"></div>
+    <form id="loginForm">
+      <label>用户名</label>
+      <input name="username" value="admin" required>
+      <label>密码</label>
+      <input name="password" type="password" value="123456" required>
+      <p><button type="submit">登录</button></p>
+    </form>
+  </main>
+  <script src="/js/api.js"></script>
+  <script>
+    const message = document.getElementById("message");
+    document.getElementById("loginForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const data = new FormData(event.target);
+      try {
+        const result = await requestJson("/api/login", {
+          method: "POST",
+          body: JSON.stringify({ username: data.get("username"), password: data.get("password") })
+        });
+        sessionStorage.setItem("adminName", result.data.name);
+        location.href = "/admin.html";
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
