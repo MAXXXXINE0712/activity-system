@@ -45,14 +45,6 @@
 
 状态变为 online 后，复制 Forwarding 里的 https://……cpolar.cn。
 
-### Cloudflare
-
-进入 cloudflared.exe 所在的文件夹，执行：
-
-    .\cloudflared.exe tunnel --url http://localhost:8080
-
-复制窗口里出现的 https://……trycloudflare.com。如果出现 status 429，说明免费隧道暂时被拒绝，等一段时间后再试，或者改用 cpolar。
-
 生成地址后：
 
 1. 不要关闭 IDEA，也不要关闭生成地址的窗口。
